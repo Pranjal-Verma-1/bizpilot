@@ -4,8 +4,10 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.Locale;
 import java.util.UUID;
 
 @Entity
@@ -38,11 +40,19 @@ public class UserEntity {
 
   @PrePersist
   void onCreate() {
+    normalizeEmail();
     if (id == null) {
       id = UUID.randomUUID();
     }
     if (createdAt == null) {
       createdAt = Instant.now();
+    }
+  }
+
+  @PreUpdate
+  void normalizeEmail() {
+    if (email != null) {
+      email = email.trim().toLowerCase(Locale.ROOT);
     }
   }
 

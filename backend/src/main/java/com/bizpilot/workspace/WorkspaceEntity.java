@@ -23,6 +23,9 @@ public class WorkspaceEntity {
   @JoinColumn(name = "owner_id", nullable = false, unique = true)
   private UserEntity owner;
 
+  @Column(name = "owner_id", nullable = false, insertable = false, updatable = false)
+  private UUID ownerId;
+
   @Column(name = "business_name", nullable = false, length = 140)
   private String businessName;
 
@@ -53,6 +56,10 @@ public class WorkspaceEntity {
 
   public UserEntity getOwner() {
     return owner;
+  }
+
+  public UUID getOwnerId() {
+    return ownerId != null ? ownerId : (owner != null ? owner.getId() : null);
   }
 
   public String getBusinessName() {

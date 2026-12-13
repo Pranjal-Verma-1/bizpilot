@@ -2340,14 +2340,22 @@
   @media (min-width: 640px) {
     .inventory-toolbar {
       flex-direction: row;
+      flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
     }
+
+    .inv-search-field {
+      flex: 1 1 300px;
+      min-width: 0;
+    }
   }
 
-  .inv-search-field {
-    flex: 1;
-    min-width: 0;
+  @media (max-width: 639px) {
+    .inv-search-field {
+      width: 100%;
+      min-width: 0;
+    }
   }
 
   .inv-search-input {
@@ -2360,6 +2368,13 @@
     background-color: var(--bg-page);
     border: 1px solid #8a889e;
     border-radius: 12px;
+  }
+
+  @media (max-width: 380px) {
+    .inv-search-input {
+      font-size: 0.8125rem;
+      padding-inline: 0.65rem;
+    }
   }
 
   .inv-search-input:focus-visible {

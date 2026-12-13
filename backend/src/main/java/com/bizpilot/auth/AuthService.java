@@ -53,7 +53,7 @@ public class AuthService {
     String normalizedEmail = normalizeEmail(request.email());
     String trimmedName = request.fullName().trim();
 
-    if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+    if (userRepository.existsByEmail(normalizedEmail)) {
       throw new DuplicateEmailException(
           "An account with this email already exists. Sign in instead.");
     }
@@ -105,7 +105,7 @@ public class AuthService {
     BizPilotUserDetails principal = (BizPilotUserDetails) auth.getPrincipal();
     WorkspaceSummary workspace =
         workspaceRepository
-            .findByOwnerIdWithOwner(principal.getUserId())
+            .findByOwnerId(principal.getUserId())
             .map(w -> new WorkspaceSummary(w.getId(), w.getBusinessName(), w.getCreatedAt()))
             .orElse(null);
 
@@ -118,7 +118,7 @@ public class AuthService {
   public AuthSessionResponse currentSession(BizPilotUserDetails principal) {
     WorkspaceSummary workspace =
         workspaceRepository
-            .findByOwnerIdWithOwner(principal.getUserId())
+            .findByOwnerId(principal.getUserId())
             .map(w -> new WorkspaceSummary(w.getId(), w.getBusinessName(), w.getCreatedAt()))
             .orElse(null);
 

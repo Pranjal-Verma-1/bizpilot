@@ -20,7 +20,7 @@ public class BizPilotUserDetailsService implements UserDetailsService {
   public UserDetails loadUserByUsername(String username) throws UsernameNotFoundException {
     String normalized = username == null ? "" : username.trim().toLowerCase(Locale.ROOT);
     return userRepository
-        .findByEmailIgnoreCase(normalized)
+        .findByEmail(normalized)
         .map(BizPilotUserDetails::new)
         .orElseThrow(() -> new UsernameNotFoundException("User not found"));
   }

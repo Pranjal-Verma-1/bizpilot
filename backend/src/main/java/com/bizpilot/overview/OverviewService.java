@@ -138,9 +138,10 @@ public class OverviewService {
                         s.getDueDate()))
             .toList();
 
-    long totalProducts = productRepository.countByWorkspaceId(scopedWorkspaceId);
+    var productCounts = productRepository.summarizeCountsByWorkspaceId(scopedWorkspaceId);
+    long totalProducts = productCounts != null ? productCounts.getTotalProducts() : 0L;
     long totalNeedsAttentionProducts =
-        productRepository.countNeedsAttentionByWorkspaceId(scopedWorkspaceId);
+        productCounts != null ? productCounts.getNeedsAttentionProducts() : 0L;
     List<ProductEntity> attentionProducts =
         productRepository.findTopNeedsAttentionByWorkspaceId(
             scopedWorkspaceId, PageRequest.of(0, MAX_LIST_ITEMS));

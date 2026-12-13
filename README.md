@@ -1,6 +1,6 @@
 # BizPilot MVP
 
-Retail shop workspace for Indian SMBs built with **Spring Boot 3.4.5 (Java 21)**, **PostgreSQL 16 + Flyway (V1–V5)**, and **React 19 + Vite**.
+Retail shop workspace for Indian SMBs built with React 19 + Vite, **PostgreSQL 16 + Flyway (V1–V6)**, and **Spring Boot 3.4.5 (Java 21)**.
 
 ---
 
@@ -50,7 +50,7 @@ cp .env.example .env
 docker compose up -d
 ```
 
-Wait until the container is healthy (`docker compose ps` shows `healthy`). Flyway automatically applies migrations `V1` through `V5` on startup.
+Wait until the container is healthy (`docker compose ps` shows `healthy`). Flyway automatically applies migrations `V1` through `V6` on startup.
 
 ### Start Spring Boot Backend
 
@@ -159,6 +159,6 @@ docker run -d --name bizpilot-app \
 
 ### Hosted Configuration Notes
 
-- **Database connection:** Set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` to your managed PostgreSQL 16 instance; Flyway applies `V1`–`V5` automatically on startup.
+- **Database connection:** Set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` to your managed PostgreSQL 16 instance; Flyway applies `V1`–`V6` automatically on startup.
 - **HTTPS session cookies:** Behind a TLS-terminating reverse proxy/load balancer, set `COOKIE_SECURE=true` (marks `BIZPILOT_SESSION` as `Secure`) and keep `FORWARD_HEADERS_STRATEGY=framework` (the default in `application.yml`) so `X-Forwarded-Proto: https` also marks the `XSRF-TOKEN` cookie `Secure`. For plain HTTP local container testing, use `COOKIE_SECURE=false`.
 - **Optional server-side Gemini:** Set `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`, default `gemini-3.5-flash-lite`) only in the hosting provider's secret/environment store. Without `GEMINI_API_KEY`, all five **Ask BizPilot** quick questions continue to work.

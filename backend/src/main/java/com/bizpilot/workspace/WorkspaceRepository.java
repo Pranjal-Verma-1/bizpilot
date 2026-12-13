@@ -8,6 +8,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface WorkspaceRepository extends JpaRepository<WorkspaceEntity, UUID> {
 
+  Optional<WorkspaceEntity> findByOwnerId(UUID ownerId);
+
   @Query("SELECT w FROM WorkspaceEntity w JOIN FETCH w.owner WHERE w.owner.id = :ownerId")
   Optional<WorkspaceEntity> findByOwnerIdWithOwner(@Param("ownerId") UUID ownerId);
 

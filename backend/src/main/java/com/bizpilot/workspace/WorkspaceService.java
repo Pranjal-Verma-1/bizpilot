@@ -60,22 +60,29 @@ public class WorkspaceService {
   }
 
   @Transactional(readOnly = true)
-  public WorkspaceDetailResponse getWorkspaceById(UUID workspaceId, UUID requesterId) {
-    WorkspaceEntity workspace = requireOwnedWorkspace(workspaceId, requesterId);
-    return toDetail(workspace);
+  public WorkspaceEntity requireOwnedWorkspace(UUID workspaceId, UUID requesterId) {
+    WorkspaceEntity workspace =
+        workspaceRepository
+            .findById(workspaceId)
+            .orElseThrow(() -> new WorkspaceNotFoundException("Workspace not found."));
+
+    if (!requesterId.equals(workspace.getOwnerId())) {
+      throw new WorkspaceAccessDeniedException("You do not have access to this workspace.");
+    }
+    return workspace;
   }
 
   @Transactional(readOnly = true)
-  public WorkspaceEntity requireOwnedWorkspace(UUID workspaceId, UUID requesterId) {
+  public WorkspaceDetailResponse getWorkspaceById(UUID workspaceId, UUID requesterId) {
     WorkspaceEntity workspace =
         workspaceRepository
             .findByIdWithOwner(workspaceId)
             .orElseThrow(() -> new WorkspaceNotFoundException("Workspace not found."));
 
-    if (!workspace.getOwner().getId().equals(requesterId)) {
+    if (!requesterId.equals(workspace.getOwnerId())) {
       throw new WorkspaceAccessDeniedException("You do not have access to this workspace.");
     }
-    return workspace;
+    return toDetail(workspace);
   }
 
   private WorkspaceDetailResponse toDetail(WorkspaceEntity workspace) {
