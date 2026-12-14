@@ -1,6 +1,7 @@
 package com.bizpilot.assistant;
 
 import com.bizpilot.inventory.InventoryDtos.ProductStatus;
+import com.bizpilot.validation.NoControlChars;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -25,7 +26,11 @@ public final class AssistantDtos {
   }
 
   public record AskRequest(
-      @Size(max = 400, message = "Question must be at most 400 characters.") String question,
+      @Size(max = 400, message = "Question must be at most 400 characters.")
+          @NoControlChars(
+              allowNewlines = true,
+              message = "Question contains invalid control characters.")
+          String question,
       AssistantOperation operation,
       AssistantLanguage language) {}
 

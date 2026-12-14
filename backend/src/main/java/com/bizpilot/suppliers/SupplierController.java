@@ -6,11 +6,13 @@ import com.bizpilot.suppliers.SupplierDtos.SupplierDetailResponse;
 import com.bizpilot.suppliers.SupplierDtos.SupplierSummaryResponse;
 import com.bizpilot.suppliers.SupplierDtos.UpdateSupplierRequest;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Validated
 @RequestMapping("/api/workspaces/{workspaceId}/suppliers")
 public class SupplierController {
 
@@ -33,7 +36,9 @@ public class SupplierController {
   @GetMapping
   public ResponseEntity<List<SupplierSummaryResponse>> listSuppliers(
       @PathVariable UUID workspaceId,
-      @RequestParam(name = "q", required = false) String query,
+      @RequestParam(name = "q", required = false)
+          @Size(max = 140, message = "Search query must be at most 140 characters.")
+          String query,
       @AuthenticationPrincipal BizPilotUserDetails principal) {
     return ResponseEntity.ok(
         supplierService.listSuppliers(workspaceId, principal.getUserId(), query));

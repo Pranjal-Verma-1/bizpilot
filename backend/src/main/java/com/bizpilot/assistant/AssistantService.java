@@ -30,6 +30,12 @@ import com.bizpilot.sales.SaleLineRepository;
 import com.bizpilot.sales.SaleLineRepository.ProductSalesAggregate;
 import com.bizpilot.sales.SaleLineRepository.ProductUnitsSoldAggregate;
 import com.bizpilot.sales.SaleRepository;
+import com.bizpilot.security.InMemoryRateLimiter;
+import com.bizpilot.security.InMemoryRateLimiter.GroupConsumeResult;
+import com.bizpilot.security.InMemoryRateLimiter.RateLimitDecision;
+import com.bizpilot.security.InMemoryRateLimiter.RateLimitRule;
+import com.bizpilot.security.RateLimitExceededException;
+import com.bizpilot.security.RateLimitProperties;
 import com.bizpilot.suppliers.SupplierEntity;
 import com.bizpilot.suppliers.SupplierRepository;
 import com.bizpilot.workspace.WorkspaceEntity;
@@ -37,6 +43,7 @@ import com.bizpilot.workspace.WorkspaceService;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -50,12 +57,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class AssistantService {
+
+  private static final Duration ONE_MINUTE = Duration.ofMinutes(1);
+  private static final Duration ONE_DAY = Duration.ofHours(24);
 
   private static final int MAX_REORDER_ITEMS = 5;
   private static final int MAX_OVERDUE_CUSTOMERS = 5;
@@ -94,6 +105,11 @@ public class AssistantService {
   private final CustomerRepository customerRepository;
   private final SupplierRepository supplierRepository;
   private final GeminiQuestionClassifier geminiClassifier;
+  private final InMemoryRateLimiter rateLimiter;
+  private final RateLimitProperties rateLimitProperties;
+  private final PersistentGeminiBudgetService persistentGeminiBudgetService;
+  private final int geminiGlobalPerMinuteBudget;
+  private final int geminiGlobalDailyBudget;
   private final TransactionTemplate readOnlyTemplate;
   private final Clock clock;
 
@@ -106,6 +122,11 @@ public class AssistantService {
       CustomerRepository customerRepository,
       SupplierRepository supplierRepository,
       GeminiQuestionClassifier geminiClassifier,
+      InMemoryRateLimiter rateLimiter,
+      RateLimitProperties rateLimitProperties,
+      PersistentGeminiBudgetService persistentGeminiBudgetService,
+      @Value("${bizpilot.gemini.global-per-minute-budget:30}") int geminiGlobalPerMinuteBudget,
+      @Value("${bizpilot.gemini.global-daily-budget:500}") int geminiGlobalDailyBudget,
       PlatformTransactionManager transactionManager,
       Clock clock) {
     this.workspaceService = workspaceService;
@@ -116,21 +137,40 @@ public class AssistantService {
     this.customerRepository = customerRepository;
     this.supplierRepository = supplierRepository;
     this.geminiClassifier = geminiClassifier;
+    this.rateLimiter = rateLimiter;
+    this.rateLimitProperties = rateLimitProperties;
+    this.persistentGeminiBudgetService = persistentGeminiBudgetService;
+    this.geminiGlobalPerMinuteBudget = Math.max(1, geminiGlobalPerMinuteBudget);
+    this.geminiGlobalDailyBudget = Math.max(1, geminiGlobalDailyBudget);
     this.readOnlyTemplate = new TransactionTemplate(transactionManager);
     this.readOnlyTemplate.setReadOnly(true);
     this.clock = clock;
   }
 
   public AskResponse ask(UUID workspaceId, UUID requesterId, AskRequest request) {
-    // Verify workspace ownership BEFORE calling Gemini or querying business records.
+    // Verify workspace ownership BEFORE rate-limiting AI calls, calling Gemini, or querying business records.
     WorkspaceEntity workspace = workspaceService.requireOwnedWorkspace(workspaceId, requesterId);
     UUID scopedWorkspaceId = workspace.getId();
 
     AssistantOperation operation;
     AssistantLanguage language;
+    RateLimitProperties.AssistantLimits limits = rateLimitProperties.getAssistant();
 
     if (request.operation() != null && request.operation() != AssistantOperation.UNSUPPORTED) {
       // Quick question buttons run directly through the backend operation without requiring Gemini.
+      RateLimitDecision quickDecision =
+          rateLimiter.tryConsume(
+              "assistant:quick:" + requesterId,
+              limits.getQuickQuestionsPerUserPerMinute(),
+              ONE_MINUTE);
+      if (!quickDecision.allowed()) {
+        throw new RateLimitExceededException(
+            quickDecision.retryAfterSeconds(),
+            "assistant_quick",
+            "Too many quick questions. Please wait "
+                + quickDecision.retryAfterSeconds()
+                + " seconds before trying again.");
+      }
       operation = request.operation();
       language = request.language() != null ? request.language() : AssistantLanguage.HINGLISH;
     } else {
@@ -139,6 +179,9 @@ public class AssistantService {
         throw new InvalidAssistantRequestException(
             "Enter a question or select one of the quick questions.");
       }
+
+      enforceFreeTextAndGlobalBudget(requesterId, limits);
+
       GeminiClassification classification = geminiClassifier.classifyQuestion(question);
       if (classification == null
           || classification.operation() == null
@@ -167,6 +210,67 @@ public class AssistantService {
             case UNSUPPORTED -> buildUnsupportedResponse(language);
           };
         });
+  }
+
+  private void enforceFreeTextAndGlobalBudget(
+      UUID requesterId, RateLimitProperties.AssistantLimits limits) {
+    String userMinKey = "assistant:gemini:user-min:" + requesterId;
+    String userDayKey = "assistant:gemini:user-day:" + requesterId;
+    String globalMinKey = "assistant:gemini:global-min";
+
+    List<RateLimitRule> inMemoryRules =
+        List.of(
+            new RateLimitRule(
+                userMinKey,
+                limits.getFreeTextPerUserPerMinute(),
+                ONE_MINUTE,
+                "assistant_free_text_minute",
+                false),
+            new RateLimitRule(
+                userDayKey,
+                limits.getFreeTextPerUserPerDay(),
+                ONE_DAY,
+                "assistant_free_text_day",
+                false),
+            new RateLimitRule(
+                globalMinKey,
+                geminiGlobalPerMinuteBudget,
+                ONE_MINUTE,
+                "assistant_gemini_budget",
+                true));
+
+    GroupConsumeResult groupResult = rateLimiter.tryConsumeGroup(inMemoryRules);
+    if (!groupResult.allowed()) {
+      String scope = groupResult.rejectedScope();
+      String message =
+          switch (scope) {
+            case "assistant_free_text_day" ->
+                "Daily AI question limit reached for your account. Use the quick questions below or try again later.";
+            case "assistant_gemini_budget" ->
+                "Free-text AI routing is busy right now. Please wait "
+                    + groupResult.retryAfterSeconds()
+                    + " seconds or use the quick questions below.";
+            default ->
+                "Too many AI questions right now. Please wait "
+                    + groupResult.retryAfterSeconds()
+                    + " seconds or use the quick questions below.";
+          };
+      throw new RateLimitExceededException(groupResult.retryAfterSeconds(), scope, message);
+    }
+
+    LocalDate businessDate = BusinessDateUtils.today(clock);
+    PersistentGeminiBudgetService.BudgetConsumeResult dailyResult =
+        persistentGeminiBudgetService.tryConsumeDailyBudget(
+            businessDate, geminiGlobalDailyBudget);
+    if (!dailyResult.allowed()) {
+      rateLimiter.releaseReserved(globalMinKey);
+      rateLimiter.releaseReserved(userDayKey);
+      rateLimiter.releaseReserved(userMinKey);
+      throw new RateLimitExceededException(
+          dailyResult.retryAfterSeconds(),
+          "assistant_gemini_budget",
+          "Daily AI routing capacity reached. Please use the quick questions below.");
+    }
   }
 
   private AskResponse answerTodaySales(

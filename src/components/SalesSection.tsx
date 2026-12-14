@@ -154,7 +154,7 @@ export function SalesSection({
         setCatalogLoading(false);
       }
     },
-    [workspaceId, onSessionExpired],
+    [workspaceId, onSessionExpired, receiptLoadingId],
   );
 
   const loadCustomers = useCallback(async () => {
@@ -173,6 +173,7 @@ export function SalesSection({
 
   const handleOpenReceipt = useCallback(
     async (saleId: string) => {
+      if (receiptLoadingId !== null) return;
       setReceiptLoadingId(saleId);
       setSaleError('');
       try {
@@ -189,7 +190,7 @@ export function SalesSection({
         setReceiptLoadingId(null);
       }
     },
-    [workspaceId, onSessionExpired],
+    [workspaceId, onSessionExpired, receiptLoadingId],
   );
 
   useEffect(() => {
@@ -952,7 +953,7 @@ export function SalesSection({
                     type="button"
                     className="inv-action-btn"
                     onClick={() => handleOpenReceipt(sale.id)}
-                    disabled={receiptLoadingId === sale.id}
+                    disabled={receiptLoadingId !== null}
                   >
                     {receiptLoadingId === sale.id ? 'Opening…' : 'View receipt'}
                   </button>

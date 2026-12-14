@@ -438,6 +438,7 @@ export class ApiClientError extends Error {
   readonly code: string;
   readonly fieldErrors: Record<string, string>;
   readonly details: unknown;
+  readonly retryAfterSeconds: number | null;
 
   constructor(
     status: number,
@@ -445,13 +446,45 @@ export class ApiClientError extends Error {
     message: string,
     fieldErrors: Record<string, string> = {},
     details: unknown = null,
+    retryAfterSeconds: number | null = null,
   ) {
     super(message);
     this.status = status;
     this.code = code;
     this.fieldErrors = fieldErrors;
     this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+function parseRetryAfterHeader(
+  rawHeader: string | null,
+  details: unknown,
+): number | null {
+  if (rawHeader) {
+    const trimmed = rawHeader.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const secs = Number(trimmed);
+      if (Number.isFinite(secs) && secs > 0) {
+        return secs;
+      }
+    } else {
+      const parsedDate = Date.parse(trimmed);
+      if (!Number.isNaN(parsedDate)) {
+        const deltaSecs = Math.ceil((parsedDate - Date.now()) / 1000);
+        if (deltaSecs > 0) {
+          return deltaSecs;
+        }
+      }
+    }
+  }
+  if (details && typeof details === 'object' && 'retryAfterSeconds' in details) {
+    const rawDetail = (details as { retryAfterSeconds?: unknown }).retryAfterSeconds;
+    if (typeof rawDetail === 'number' && Number.isFinite(rawDetail) && rawDetail > 0) {
+      return Math.ceil(rawDetail);
+    }
+  }
+  return null;
 }
 
 function readCookie(name: string): string | null {
@@ -505,17 +538,27 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as ApiErrorPayload | null;
+    const retryAfterSeconds = parseRetryAfterHeader(
+      response.headers.get('Retry-After'),
+      payload?.details ?? null,
+    );
+    const fallback429 = retryAfterSeconds
+      ? `Too many requests. Please wait ${retryAfterSeconds} ${retryAfterSeconds === 1 ? 'second' : 'seconds'} before trying again.`
+      : 'Too many requests. Please wait a moment before trying again.';
     const message =
       payload?.message ||
-      (response.status === 401
-        ? 'Your session has expired. Please sign in again.'
-        : 'Something went wrong. Please try again.');
+      (response.status === 429
+        ? fallback429
+        : response.status === 401
+          ? 'Your session has expired. Please sign in again.'
+          : 'Something went wrong. Please try again.');
     throw new ApiClientError(
       response.status,
-      payload?.code || 'REQUEST_FAILED',
+      payload?.code || (response.status === 429 ? 'RATE_LIMITED' : 'REQUEST_FAILED'),
       message,
       payload?.fieldErrors ?? {},
       payload?.details ?? null,
+      retryAfterSeconds,
     );
   }
 

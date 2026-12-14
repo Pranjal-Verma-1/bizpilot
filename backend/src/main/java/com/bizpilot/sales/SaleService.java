@@ -167,11 +167,21 @@ public class SaleService {
       mergedLines.merge(
           line.productId(),
           new MergedCartLine(line.productId(), line.quantity(), line.expectedUnitPrice()),
-          (a, b) ->
-              new MergedCartLine(
-                  a.productId(),
-                  a.quantity() + b.quantity(),
-                  b.expectedUnitPrice() != null ? b.expectedUnitPrice() : a.expectedUnitPrice()));
+          (a, b) -> {
+            int sumQty;
+            try {
+              sumQty = Math.addExact(a.quantity(), b.quantity());
+            } catch (ArithmeticException ex) {
+              throw new InvalidSalePaymentException("Quantity exceeds supported limit.");
+            }
+            if (sumQty > 1_000_000) {
+              throw new InvalidSalePaymentException("Quantity must be at most 1,000,000.");
+            }
+            return new MergedCartLine(
+                a.productId(),
+                sumQty,
+                b.expectedUnitPrice() != null ? b.expectedUnitPrice() : a.expectedUnitPrice());
+          });
     }
 
     // Lock products in consistent UUID order to prevent deadlocks across concurrent buyers.
@@ -426,7 +436,7 @@ public class SaleService {
 
     Map<UUID, Integer> requestedQuantities = new HashMap<>();
     for (ConfirmSaleLineRequest line : request.items()) {
-      requestedQuantities.merge(line.productId(), line.quantity(), Integer::sum);
+      requestedQuantities.merge(line.productId(), line.quantity(), Math::addExact);
     }
     List<SaleLineEntity> existingLines =
         saleLineRepository.findAllByWorkspaceIdAndSaleIdOrderByLineOrderAsc(

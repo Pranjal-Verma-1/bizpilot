@@ -6,11 +6,13 @@ import com.bizpilot.customers.CustomerDtos.CustomerSummaryResponse;
 import com.bizpilot.customers.CustomerDtos.UpdateCustomerRequest;
 import com.bizpilot.security.BizPilotUserDetails;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Validated
 @RequestMapping("/api/workspaces/{workspaceId}/customers")
 public class CustomerController {
 
@@ -33,7 +36,9 @@ public class CustomerController {
   @GetMapping
   public ResponseEntity<List<CustomerSummaryResponse>> listCustomers(
       @PathVariable UUID workspaceId,
-      @RequestParam(required = false) String q,
+      @RequestParam(required = false)
+          @Size(max = 140, message = "Search query must be at most 140 characters.")
+          String q,
       @AuthenticationPrincipal BizPilotUserDetails principal) {
     return ResponseEntity.ok(
         customerService.listCustomers(workspaceId, principal.getUserId(), q));

@@ -181,6 +181,7 @@ export function SuppliersSection({
 
   const handleSaveSupplier = async (e: FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     const trimmedName = nameInput.trim();
     if (!trimmedName) {
       setFormError('Supplier name is required.');
@@ -400,6 +401,7 @@ export function SuppliersSection({
                 type="button"
                 className="modal-close"
                 aria-label="Close supplier modal"
+                disabled={saving}
                 onClick={() => setModalOpen(false)}
               >
                 ×

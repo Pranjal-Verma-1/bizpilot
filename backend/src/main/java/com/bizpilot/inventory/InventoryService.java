@@ -60,11 +60,18 @@ public class InventoryService {
     UUID scopedWorkspaceId = workspace.getId();
 
     String normalizedQuery = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+    if (normalizedQuery.length() > 160) {
+      throw new IllegalArgumentException("Search query must be at most 160 characters.");
+    }
     String normalizedSupplierFilter = supplierFilter == null ? "" : supplierFilter.trim();
     boolean filterNoSupplier = "NONE".equalsIgnoreCase(normalizedSupplierFilter);
     UUID filterSupplierId = null;
     if (!normalizedSupplierFilter.isEmpty() && !filterNoSupplier) {
-      filterSupplierId = UUID.fromString(normalizedSupplierFilter);
+      try {
+        filterSupplierId = UUID.fromString(normalizedSupplierFilter);
+      } catch (IllegalArgumentException ex) {
+        throw new IllegalArgumentException("Invalid supplier filter.");
+      }
     }
 
     List<ProductEntity> allProducts =

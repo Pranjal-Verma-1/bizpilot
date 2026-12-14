@@ -9,11 +9,13 @@ import com.bizpilot.inventory.InventoryDtos.StockMovementResponse;
 import com.bizpilot.inventory.InventoryDtos.UpdateProductRequest;
 import com.bizpilot.security.BizPilotUserDetails;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@Validated
 @RequestMapping("/api/workspaces/{workspaceId}/products")
 public class InventoryController {
 
@@ -36,9 +39,13 @@ public class InventoryController {
   @GetMapping
   public ResponseEntity<InventoryListResponse> listProducts(
       @PathVariable UUID workspaceId,
-      @RequestParam(name = "q", required = false) String query,
+      @RequestParam(name = "q", required = false)
+          @Size(max = 160, message = "Search query must be at most 160 characters.")
+          String query,
       @RequestParam(name = "attentionOnly", defaultValue = "false") boolean attentionOnly,
-      @RequestParam(name = "supplierId", required = false) String supplierId,
+      @RequestParam(name = "supplierId", required = false)
+          @Size(max = 64, message = "Supplier filter is too long.")
+          String supplierId,
       @AuthenticationPrincipal BizPilotUserDetails principal) {
     return ResponseEntity.ok(
         inventoryService.listProducts(

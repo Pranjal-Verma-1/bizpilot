@@ -16,16 +16,23 @@ import com.bizpilot.sales.ReceiptPaymentConflictException;
 import com.bizpilot.sales.SaleInsufficientStockException;
 import com.bizpilot.sales.SaleNotFoundException;
 import com.bizpilot.sales.SalePriceChangedException;
+import com.bizpilot.security.RateLimitExceededException;
 import com.bizpilot.suppliers.SupplierNotFoundException;
 import com.bizpilot.workspace.WorkspaceAccessDeniedException;
 import com.bizpilot.workspace.WorkspaceAlreadyExistsException;
 import com.bizpilot.workspace.WorkspaceNotFoundException;
+import jakarta.validation.ConstraintViolationException;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -35,6 +42,8 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+  private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
   @ExceptionHandler(DuplicateEmailException.class)
   public ResponseEntity<ApiError> handleDuplicateEmail(DuplicateEmailException ex) {
@@ -182,9 +191,57 @@ public class GlobalExceptionHandler {
         .body(new ApiError("INVALID_ID", "Invalid workspace identifier."));
   }
 
+  @ExceptionHandler(RateLimitExceededException.class)
+  public ResponseEntity<ApiError> handleRateLimitExceeded(RateLimitExceededException ex) {
+    return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+        .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+        .body(
+            new ApiError(
+                "RATE_LIMITED",
+                ex.getMessage(),
+                Map.of(),
+                Map.of("retryAfterSeconds", ex.getRetryAfterSeconds(), "scope", ex.getScope())));
+  }
+
+  @ExceptionHandler(IllegalArgumentException.class)
+  public ResponseEntity<ApiError> handleIllegalArgument(IllegalArgumentException ex) {
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(new ApiError("INVALID_REQUEST", "Please check your request parameters."));
+  }
+
+  @ExceptionHandler(ConstraintViolationException.class)
+  public ResponseEntity<ApiError> handleConstraintViolation(ConstraintViolationException ex) {
+    String message =
+        ex.getConstraintViolations().stream()
+            .findFirst()
+            .map(v -> v.getMessage())
+            .orElse("Please check the highlighted fields.");
+    return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+        .body(new ApiError("VALIDATION_ERROR", message));
+  }
+
+  @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+  public ResponseEntity<ApiError> handleMethodNotSupported() {
+    return ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED)
+        .body(new ApiError("METHOD_NOT_ALLOWED", "HTTP method not supported for this endpoint."));
+  }
+
+  @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+  public ResponseEntity<ApiError> handleMediaTypeNotSupported() {
+    return ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+        .body(new ApiError("UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json."));
+  }
+
   @ExceptionHandler({NoResourceFoundException.class, NoHandlerFoundException.class})
   public ResponseEntity<ApiError> handleNotFound() {
     return ResponseEntity.status(HttpStatus.NOT_FOUND)
         .body(new ApiError("NOT_FOUND", "The requested resource was not found."));
+  }
+
+  @ExceptionHandler(Exception.class)
+  public ResponseEntity<ApiError> handleUnexpected(Exception ex) {
+    log.error("Unhandled exception type={}", ex.getClass().getSimpleName());
+    return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+        .body(new ApiError("INTERNAL_ERROR", "An unexpected error occurred. Please try again."));
   }
 }

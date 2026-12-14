@@ -15,7 +15,7 @@ FROM maven:3.9.9-eclipse-temurin-21-alpine AS backend-builder
 WORKDIR /app/backend
 
 COPY backend/pom.xml ./
-RUN mvn -B dependency:go-offline
+RUN mvn -B dependency:resolve dependency:resolve-plugins
 
 COPY backend/src ./src
 COPY --from=frontend-builder /app/dist ./src/main/resources/static
@@ -26,7 +26,8 @@ RUN mvn -B package -DskipTests && \
 FROM eclipse-temurin:21-jre-alpine AS runtime
 WORKDIR /app
 
-RUN addgroup -S bizpilot && adduser -S bizpilot -G bizpilot
+RUN apk upgrade --no-cache && \
+    addgroup -S bizpilot && adduser -S bizpilot -G bizpilot
 COPY --from=backend-builder --chown=bizpilot:bizpilot /app/extracted /app/service
 USER bizpilot
 

@@ -6,6 +6,7 @@ import {
   type AssistantLanguage,
   type AssistantOperation,
 } from '../api/client';
+import { useRetryCooldown } from '../api/useRetryCooldown';
 
 interface AskBizPilotCardProps {
   workspaceId: string;
@@ -88,11 +89,12 @@ export function AskBizPilotCard({
   const [providerError, setProviderError] = useState('');
   const [requestError, setRequestError] = useState('');
   const [lastPromptLabel, setLastPromptLabel] = useState('');
+  const { cooldownSeconds, startCooldown } = useRetryCooldown();
 
   const inputId = useId();
 
   async function runQuickQuestion(preset: QuickQuestionPreset) {
-    if (isLoading) return;
+    if (isLoading || cooldownSeconds > 0) return;
     setQuestionInput(preset.label);
     setLastPromptLabel(preset.label);
     setProviderError('');
@@ -114,7 +116,7 @@ export function AskBizPilotCard({
 
   async function handleSubmitQuestion(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isLoading) return;
+    if (isLoading || cooldownSeconds > 0) return;
 
     const trimmed = questionInput.trim();
     if (!trimmed) {
@@ -145,6 +147,11 @@ export function AskBizPilotCard({
     if (err instanceof ApiClientError) {
       if (err.status === 401) {
         onSessionExpired();
+        return;
+      }
+      if (err.status === 429) {
+        startCooldown(err.retryAfterSeconds ?? 10);
+        setRequestError(err.message);
         return;
       }
       if (err.code === 'GEMINI_UNAVAILABLE') {
@@ -184,8 +191,12 @@ export function AskBizPilotCard({
           maxLength={400}
           placeholder="e.g. Aaj kitni bikri hui aur kitna paisa mila? or Who is overdue?"
         />
-        <button type="submit" className="pill-cta ask-submit-btn" disabled={isLoading}>
-          {isLoading ? 'Checking…' : 'Ask'}
+        <button
+          type="submit"
+          className="pill-cta ask-submit-btn"
+          disabled={isLoading || cooldownSeconds > 0}
+        >
+          {isLoading ? 'Checking…' : cooldownSeconds > 0 ? `Wait ${cooldownSeconds}s` : 'Ask'}
         </button>
       </form>
 
@@ -197,7 +208,7 @@ export function AskBizPilotCard({
               key={preset.operation}
               type="button"
               className="ask-quick-btn"
-              disabled={isLoading}
+              disabled={isLoading || cooldownSeconds > 0}
               onClick={() => runQuickQuestion(preset)}
             >
               {preset.label}
@@ -220,9 +231,12 @@ export function AskBizPilotCard({
         </div>
       )}
 
-      {!isLoading && requestError && (
+      {!isLoading && (requestError || cooldownSeconds > 0) && (
         <div className="form-alert form-alert--error" role="alert">
-          <p>{requestError}</p>
+          <p>
+            {requestError || 'Rate limit active.'}
+            {cooldownSeconds > 0 ? ` Try again in ${cooldownSeconds}s.` : ''}
+          </p>
         </div>
       )}
 
@@ -248,6 +262,7 @@ export function AskBizPilotCard({
                     key={preset.operation}
                     type="button"
                     className="ask-quick-btn"
+                    disabled={isLoading || cooldownSeconds > 0}
                     onClick={() => runQuickQuestion(preset)}
                   >
                     {preset.label}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { api, ApiClientError, type AuthSessionResponse, type WorkspaceDetail } from '../api/client';
+import { useRetryCooldown } from '../api/useRetryCooldown';
 import { BizPilotLogo } from './BizPilotLogo';
 import { AskBizPilotCard } from './AskBizPilotCard';
 import { CustomersSection } from './CustomersSection';
@@ -60,6 +61,7 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
     useState<InventoryInitialAction | null>(null);
   const [overviewRefreshVersion, setOverviewRefreshVersion] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { cooldownSeconds, startCooldown, clearCooldown } = useRetryCooldown();
 
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -121,12 +123,13 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
   useEffect(() => {
     setErrorMessage('');
     setAccessDeniedMessage('');
+    clearCooldown();
     if (route.kind === 'login' && route.notice) {
       setStatusMessage(route.notice);
     } else if (route.kind !== 'login') {
       setStatusMessage('');
     }
-  }, [route]);
+  }, [route, clearCooldown]);
 
   // Entry resolver (/workspace), setup guard (/setup), and workspace loader (/workspaces/:id)
   useEffect(() => {
@@ -216,17 +219,21 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
 
   async function handleRegister(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || cooldownSeconds > 0) return;
     setErrorMessage('');
     setStatusMessage('');
     setIsSubmitting(true);
 
     try {
       const created = await api.register({ fullName, email, password });
+      clearCooldown();
       setSession(created);
       setPassword('');
       onNavigate('/setup');
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 429) {
+        startCooldown(err.retryAfterSeconds ?? 15);
+      }
       setErrorMessage(
         err instanceof ApiClientError
           ? err.message
@@ -239,13 +246,14 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isSubmitting) return;
+    if (isSubmitting || cooldownSeconds > 0) return;
     setErrorMessage('');
     setStatusMessage('');
     setIsSubmitting(true);
 
     try {
       const loggedIn = await api.login({ email, password });
+      clearCooldown();
       setSession(loggedIn);
       setPassword('');
       if (loggedIn.workspace) {
@@ -254,6 +262,9 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
         onNavigate('/setup');
       }
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 429) {
+        startCooldown(err.retryAfterSeconds ?? 15);
+      }
       setErrorMessage(
         err instanceof ApiClientError ? err.message : 'Could not sign in. Please try again.',
       );
@@ -321,7 +332,9 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
   }
 
   async function handleGoToOwnWorkspace() {
+    if (isSubmitting) return;
     setErrorMessage('');
+    setIsSubmitting(true);
     try {
       const current = await api.getCurrentWorkspace();
       onNavigate(`/workspaces/${current.id}`);
@@ -338,6 +351,8 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
         return;
       }
       onNavigate('/workspace');
+    } finally {
+      setIsSubmitting(false);
     }
   }
 
@@ -418,9 +433,12 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                 Start with your owner account, then name your shop workspace.
               </p>
 
-              {errorMessage && (
+              {(errorMessage || cooldownSeconds > 0) && (
                 <div className="form-alert form-alert--error" role="alert">
-                  <p>{errorMessage}</p>
+                  <p>
+                    {errorMessage || 'Too many attempts.'}
+                    {cooldownSeconds > 0 ? ` Try again in ${cooldownSeconds}s.` : ''}
+                  </p>
                 </div>
               )}
 
@@ -483,8 +501,16 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                   </div>
                 </div>
 
-                <button type="submit" className="pill-cta auth-submit" disabled={isSubmitting}>
-                  {isSubmitting ? 'Creating account…' : 'Create account'}
+                <button
+                  type="submit"
+                  className="pill-cta auth-submit"
+                  disabled={isSubmitting || cooldownSeconds > 0}
+                >
+                  {isSubmitting
+                    ? 'Creating account…'
+                    : cooldownSeconds > 0
+                      ? `Wait ${cooldownSeconds}s`
+                      : 'Create account'}
                 </button>
               </form>
 
@@ -515,9 +541,12 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                 </div>
               )}
 
-              {errorMessage && (
+              {(errorMessage || cooldownSeconds > 0) && (
                 <div className="form-alert form-alert--error" role="alert">
-                  <p>{errorMessage}</p>
+                  <p>
+                    {errorMessage || 'Too many attempts.'}
+                    {cooldownSeconds > 0 ? ` Try again in ${cooldownSeconds}s.` : ''}
+                  </p>
                 </div>
               )}
 
@@ -563,8 +592,16 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                   </div>
                 </div>
 
-                <button type="submit" className="pill-cta auth-submit" disabled={isSubmitting}>
-                  {isSubmitting ? 'Signing in…' : 'Sign in'}
+                <button
+                  type="submit"
+                  className="pill-cta auth-submit"
+                  disabled={isSubmitting || cooldownSeconds > 0}
+                >
+                  {isSubmitting
+                    ? 'Signing in…'
+                    : cooldownSeconds > 0
+                      ? `Wait ${cooldownSeconds}s`
+                      : 'Sign in'}
                 </button>
               </form>
 
@@ -592,9 +629,12 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                 Create your empty shop workspace to get started.
               </p>
 
-              {errorMessage && (
+              {(errorMessage || cooldownSeconds > 0) && (
                 <div className="form-alert form-alert--error" role="alert">
-                  <p>{errorMessage}</p>
+                  <p>
+                    {errorMessage || 'Too many attempts.'}
+                    {cooldownSeconds > 0 ? ` Try again in ${cooldownSeconds}s.` : ''}
+                  </p>
                 </div>
               )}
 
@@ -625,7 +665,12 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
               </h1>
               <p className="auth-subtitle">{accessDeniedMessage}</p>
               <div className="workspace-denied-actions">
-                <button type="button" className="pill-cta" onClick={handleGoToOwnWorkspace}>
+                <button
+                  type="button"
+                  className="pill-cta"
+                  onClick={handleGoToOwnWorkspace}
+                  disabled={isSubmitting}
+                >
                   Go to my workspace
                 </button>
               </div>

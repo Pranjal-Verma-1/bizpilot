@@ -1,8 +1,10 @@
 package com.bizpilot.sales;
 
+import com.bizpilot.validation.NoControlChars;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -21,15 +23,22 @@ public final class SaleDtos {
       @NotNull(message = "Product is required.") UUID productId,
       @NotNull(message = "Quantity is required.")
           @Min(value = 1, message = "Quantity must be at least 1.")
+          @Max(value = 1_000_000, message = "Quantity must be at most 1,000,000.")
           Integer quantity,
       @DecimalMin(value = "0.00", message = "Unit price cannot be negative.")
+          @Digits(
+              integer = 10,
+              fraction = 2,
+              message = "Unit price can have at most 2 decimals.")
           BigDecimal expectedUnitPrice) {}
 
   public record ConfirmSaleRequest(
       @NotBlank(message = "Request ID is required.")
           @Size(max = 120, message = "Request ID must be at most 120 characters.")
+          @NoControlChars(message = "Request ID contains invalid characters.")
           String requestId,
       @NotEmpty(message = "Add at least one item to the cart before confirming.")
+          @Size(max = 100, message = "A single sale can have at most 100 line items.")
           @Valid
           List<ConfirmSaleLineRequest> items,
       UUID customerId,
@@ -48,6 +57,7 @@ public final class SaleDtos {
   public record RecordPaymentRequest(
       @NotBlank(message = "Request ID is required.")
           @Size(max = 120, message = "Request ID must be at most 120 characters.")
+          @NoControlChars(message = "Request ID contains invalid characters.")
           String requestId,
       @NotNull(message = "Payment amount is required.")
           @DecimalMin(value = "0.01", message = "Payment amount must be greater than zero.")

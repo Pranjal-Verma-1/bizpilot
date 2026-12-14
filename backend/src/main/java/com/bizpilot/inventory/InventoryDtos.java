@@ -1,7 +1,9 @@
 package com.bizpilot.inventory;
 
+import com.bizpilot.validation.NoControlChars;
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -23,9 +25,11 @@ public final class InventoryDtos {
   public record CreateProductRequest(
       @NotBlank(message = "Product name is required.")
           @Size(max = 160, message = "Product name must be at most 160 characters.")
+          @NoControlChars(message = "Product name contains invalid characters.")
           String name,
       @NotBlank(message = "SKU is required.")
           @Size(max = 64, message = "SKU must be at most 64 characters.")
+          @NoControlChars(message = "SKU contains invalid characters.")
           String sku,
       @NotNull(message = "Selling price is required.")
           @DecimalMin(value = "0.00", message = "Selling price cannot be negative.")
@@ -33,9 +37,11 @@ public final class InventoryDtos {
           BigDecimal sellingPrice,
       @NotNull(message = "Opening stock is required.")
           @Min(value = 0, message = "Opening stock cannot be negative.")
+          @Max(value = 1_000_000, message = "Opening stock must be at most 1,000,000 units.")
           Integer openingStock,
       @NotNull(message = "Low-stock threshold is required.")
           @Min(value = 0, message = "Low-stock threshold cannot be negative.")
+          @Max(value = 1_000_000, message = "Low-stock threshold must be at most 1,000,000 units.")
           Integer lowStockThreshold,
       UUID preferredSupplierId) {
     public CreateProductRequest(
@@ -51,9 +57,11 @@ public final class InventoryDtos {
   public record UpdateProductRequest(
       @NotBlank(message = "Product name is required.")
           @Size(max = 160, message = "Product name must be at most 160 characters.")
+          @NoControlChars(message = "Product name contains invalid characters.")
           String name,
       @NotBlank(message = "SKU is required.")
           @Size(max = 64, message = "SKU must be at most 64 characters.")
+          @NoControlChars(message = "SKU contains invalid characters.")
           String sku,
       @NotNull(message = "Selling price is required.")
           @DecimalMin(value = "0.00", message = "Selling price cannot be negative.")
@@ -61,6 +69,7 @@ public final class InventoryDtos {
           BigDecimal sellingPrice,
       @NotNull(message = "Low-stock threshold is required.")
           @Min(value = 0, message = "Low-stock threshold cannot be negative.")
+          @Max(value = 1_000_000, message = "Low-stock threshold must be at most 1,000,000 units.")
           Integer lowStockThreshold,
       UUID preferredSupplierId) {
     public UpdateProductRequest(
@@ -70,9 +79,13 @@ public final class InventoryDtos {
   }
 
   public record AdjustStockRequest(
-      @NotNull(message = "Adjustment quantity is required.") Integer delta,
+      @NotNull(message = "Adjustment quantity is required.")
+          @Min(value = -1_000_000, message = "Adjustment quantity exceeds allowed range.")
+          @Max(value = 1_000_000, message = "Adjustment quantity exceeds allowed range.")
+          Integer delta,
       @NotBlank(message = "Reason is required.")
           @Size(max = 200, message = "Reason must be at most 200 characters.")
+          @NoControlChars(message = "Reason contains invalid characters.")
           String reason) {}
 
   public record ProductResponse(
