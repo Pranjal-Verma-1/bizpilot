@@ -757,7 +757,7 @@ class SecurityHardeningIntegrationTest {
         .andExpect(status().isTooManyRequests())
         .andExpect(jsonPath("$.details.scope").value("assistant_free_text_minute"));
 
-    LocalDate today = BusinessDateUtils.today(testClock);
+    LocalDate today = persistentGeminiBudgetService.currentQuotaDate();
     assertThat(persistentGeminiBudgetService.getUsageCount(today)).isEqualTo(5);
 
     // Simulate container restart by wiping all in-memory buckets

@@ -1,10 +1,10 @@
 package com.bizpilot.assistant;
 
-import com.bizpilot.common.BusinessDateUtils;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -16,10 +16,13 @@ import org.springframework.transaction.support.TransactionTemplate;
  * PostgreSQL-backed persistent daily Gemini request budget.
  *
  * <p>Survives single-instance container restarts and idle spin-downs on Render Free, using a
- * single atomic upsert statement guarded by {@code request_count < dailyLimit}.
+ * single atomic upsert statement guarded by {@code request_count < dailyLimit}. Resets against
+ * {@code America/Los_Angeles} midnight to align with Google Gemini Developer API RPD resets.
  */
 @Service
 public class PersistentGeminiBudgetService {
+
+  public static final ZoneId QUOTA_RESET_ZONE = ZoneId.of("America/Los_Angeles");
 
   private final JdbcTemplate jdbcTemplate;
   private final TransactionTemplate requiresNewTx;
@@ -33,7 +36,15 @@ public class PersistentGeminiBudgetService {
     this.clock = clock;
   }
 
-  public BudgetConsumeResult tryConsumeDailyBudget(LocalDate businessDate, int dailyLimit) {
+  public LocalDate currentQuotaDate() {
+    return clock.instant().atZone(QUOTA_RESET_ZONE).toLocalDate();
+  }
+
+  public BudgetConsumeResult tryConsumeDailyBudget(int dailyLimit) {
+    return tryConsumeDailyBudget(currentQuotaDate(), dailyLimit);
+  }
+
+  public BudgetConsumeResult tryConsumeDailyBudget(LocalDate quotaDate, int dailyLimit) {
     int normalizedLimit = Math.max(1, dailyLimit);
     Integer updatedCount =
         requiresNewTx.execute(
@@ -47,7 +58,7 @@ public class PersistentGeminiBudgetService {
                           + "WHERE gemini_daily_usage.request_count < ? "
                           + "RETURNING request_count",
                       (rs, rowNum) -> rs.getInt(1),
-                      businessDate,
+                      quotaDate,
                       normalizedLimit);
               return rows.isEmpty() ? null : rows.getFirst();
             });
@@ -57,9 +68,8 @@ public class PersistentGeminiBudgetService {
     }
 
     Instant now = clock.instant();
-    Instant nextMidnightIst =
-        businessDate.plusDays(1).atStartOfDay(BusinessDateUtils.BUSINESS_ZONE).toInstant();
-    long retryAfterSeconds = Math.max(1L, Duration.between(now, nextMidnightIst).toSeconds());
+    Instant nextMidnightPt = quotaDate.plusDays(1).atStartOfDay(QUOTA_RESET_ZONE).toInstant();
+    long retryAfterSeconds = Math.max(1L, Duration.between(now, nextMidnightPt).toSeconds());
     return new BudgetConsumeResult(false, 0, retryAfterSeconds);
   }
 

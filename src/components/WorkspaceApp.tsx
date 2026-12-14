@@ -61,7 +61,9 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
     useState<InventoryInitialAction | null>(null);
   const [overviewRefreshVersion, setOverviewRefreshVersion] = useState(0);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const { cooldownSeconds, startCooldown, clearCooldown } = useRetryCooldown();
+  const authCooldownKey =
+    route.kind === 'login' ? `login:${email.trim().toLowerCase()}` : route.kind;
+  const { cooldownSeconds, startCooldown, clearCooldown } = useRetryCooldown(authCooldownKey);
 
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -123,7 +125,9 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
   useEffect(() => {
     setErrorMessage('');
     setAccessDeniedMessage('');
-    clearCooldown();
+    if (route.kind !== 'login') {
+      clearCooldown();
+    }
     if (route.kind === 'login' && route.notice) {
       setStatusMessage(route.notice);
     } else if (route.kind !== 'login') {
@@ -247,13 +251,14 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (isSubmitting || cooldownSeconds > 0) return;
+    const attemptCooldownKey = `login:${email.trim().toLowerCase()}`;
     setErrorMessage('');
     setStatusMessage('');
     setIsSubmitting(true);
 
     try {
       const loggedIn = await api.login({ email, password });
-      clearCooldown();
+      clearCooldown(attemptCooldownKey);
       setSession(loggedIn);
       setPassword('');
       if (loggedIn.workspace) {
@@ -263,7 +268,7 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
       }
     } catch (err) {
       if (err instanceof ApiClientError && err.status === 429) {
-        startCooldown(err.retryAfterSeconds ?? 15);
+        startCooldown(err.retryAfterSeconds ?? 15, attemptCooldownKey);
       }
       setErrorMessage(
         err instanceof ApiClientError ? err.message : 'Could not sign in. Please try again.',
@@ -470,7 +475,13 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                     spellCheck={false}
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      const nextEmail = e.target.value;
+                      if (nextEmail.trim().toLowerCase() !== email.trim().toLowerCase()) {
+                        setErrorMessage('');
+                      }
+                      setEmail(nextEmail);
+                    }}
                     placeholder="you@shop.in"
                   />
                 </div>
@@ -563,7 +574,13 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                     spellCheck={false}
                     required
                     value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                    onChange={(e) => {
+                      const nextEmail = e.target.value;
+                      if (nextEmail.trim().toLowerCase() !== email.trim().toLowerCase()) {
+                        setErrorMessage('');
+                      }
+                      setEmail(nextEmail);
+                    }}
                     placeholder="you@shop.in"
                   />
                 </div>

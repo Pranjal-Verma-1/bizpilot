@@ -3834,6 +3834,14 @@
     min-inline-size: 92px;
   }
 
+  .ask-privacy-note {
+    margin: 0;
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--ink-secondary);
+    overflow-wrap: anywhere;
+  }
+
   .ask-quick-block {
     display: flex;
     flex-direction: column;

@@ -83,5 +83,6 @@ bizpilot:
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
     base-url: ${GEMINI_BASE_URL:https://generativelanguage.googleapis.com}
-    global-per-minute-budget: ${GEMINI_GLOBAL_PER_MINUTE_BUDGET:30}
-    global-daily-budget: ${GEMINI_GLOBAL_DAILY_BUDGET:500}
+    request-timeout: ${GEMINI_REQUEST_TIMEOUT:25s}
+    global-per-minute-budget: ${GEMINI_GLOBAL_PER_MINUTE_BUDGET:10}
+    global-daily-budget: ${GEMINI_GLOBAL_DAILY_BUDGET:400}

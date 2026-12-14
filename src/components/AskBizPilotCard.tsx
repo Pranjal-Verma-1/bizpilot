@@ -92,6 +92,7 @@ export function AskBizPilotCard({
   const { cooldownSeconds, startCooldown } = useRetryCooldown();
 
   const inputId = useId();
+  const privacyNoteId = useId();
 
   async function runQuickQuestion(preset: QuickQuestionPreset) {
     if (isLoading || cooldownSeconds > 0) return;
@@ -189,6 +190,7 @@ export function AskBizPilotCard({
           value={questionInput}
           onChange={(e) => setQuestionInput(e.target.value)}
           maxLength={400}
+          aria-describedby={privacyNoteId}
           placeholder="e.g. Aaj kitni bikri hui aur kitna paisa mila? or Who is overdue?"
         />
         <button
@@ -199,6 +201,13 @@ export function AskBizPilotCard({
           {isLoading ? 'Checking…' : cooldownSeconds > 0 ? `Wait ${cooldownSeconds}s` : 'Ask'}
         </button>
       </form>
+
+      <p id={privacyNoteId} className="ask-privacy-note">
+        Free-text questions are sent to Google Gemini only to select a report. Under Gemini API
+        free-tier terms, inputs may be reviewed or used to improve Google products—do not enter
+        passwords, confidential data, or customer personal details. Quick questions run locally on
+        BizPilot without Gemini.
+      </p>
 
       <div className="ask-quick-block">
         <span className="ask-quick-label">Quick questions</span>

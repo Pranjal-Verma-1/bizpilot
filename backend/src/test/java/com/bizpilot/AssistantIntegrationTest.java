@@ -19,6 +19,7 @@ import com.bizpilot.assistant.AssistantProviderUnavailableException;
 import com.bizpilot.assistant.AssistantService;
 import com.bizpilot.assistant.GeminiClassification;
 import com.bizpilot.assistant.GeminiQuestionClassifier;
+import com.bizpilot.assistant.PersistentGeminiBudgetService;
 import com.bizpilot.common.BusinessDateUtils;
 import com.bizpilot.customers.CustomerDtos.CreateCustomerRequest;
 import com.bizpilot.customers.CustomerDtos.CustomerSummaryResponse;
@@ -37,6 +38,7 @@ import com.bizpilot.sales.SalePaymentRepository;
 import com.bizpilot.sales.SaleRepository;
 import com.bizpilot.sales.SaleService;
 import com.bizpilot.security.BizPilotUserDetails;
+import com.bizpilot.security.InMemoryRateLimiter;
 import com.bizpilot.user.UserEntity;
 import com.bizpilot.user.UserRepository;
 import com.bizpilot.workspace.WorkspaceDtos.CreateWorkspaceRequest;
@@ -121,6 +123,8 @@ class AssistantIntegrationTest {
   @Autowired private SalePaymentRepository salePaymentRepository;
   @Autowired private OverviewService overviewService;
   @Autowired private AssistantService assistantService;
+  @Autowired private InMemoryRateLimiter rateLimiter;
+  @Autowired private PersistentGeminiBudgetService persistentGeminiBudgetService;
 
   @MockitoBean private GeminiQuestionClassifier geminiClassifier;
 
@@ -128,6 +132,8 @@ class AssistantIntegrationTest {
 
   @BeforeEach
   void resetMocks() {
+    rateLimiter.resetAll();
+    persistentGeminiBudgetService.resetAll();
     reset(geminiClassifier);
   }
 

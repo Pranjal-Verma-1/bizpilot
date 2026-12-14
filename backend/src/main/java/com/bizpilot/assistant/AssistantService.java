@@ -125,8 +125,8 @@ public class AssistantService {
       InMemoryRateLimiter rateLimiter,
       RateLimitProperties rateLimitProperties,
       PersistentGeminiBudgetService persistentGeminiBudgetService,
-      @Value("${bizpilot.gemini.global-per-minute-budget:30}") int geminiGlobalPerMinuteBudget,
-      @Value("${bizpilot.gemini.global-daily-budget:500}") int geminiGlobalDailyBudget,
+      @Value("${bizpilot.gemini.global-per-minute-budget:10}") int geminiGlobalPerMinuteBudget,
+      @Value("${bizpilot.gemini.global-daily-budget:400}") int geminiGlobalDailyBudget,
       PlatformTransactionManager transactionManager,
       Clock clock) {
     this.workspaceService = workspaceService;
@@ -258,10 +258,8 @@ public class AssistantService {
       throw new RateLimitExceededException(groupResult.retryAfterSeconds(), scope, message);
     }
 
-    LocalDate businessDate = BusinessDateUtils.today(clock);
     PersistentGeminiBudgetService.BudgetConsumeResult dailyResult =
-        persistentGeminiBudgetService.tryConsumeDailyBudget(
-            businessDate, geminiGlobalDailyBudget);
+        persistentGeminiBudgetService.tryConsumeDailyBudget(geminiGlobalDailyBudget);
     if (!dailyResult.allowed()) {
       rateLimiter.releaseReserved(globalMinKey);
       rateLimiter.releaseReserved(userDayKey);
