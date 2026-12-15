@@ -17,6 +17,7 @@ export interface InventoryInitialAction {
 
 interface InventorySectionProps {
   workspaceId: string;
+  readOnlyDemo?: boolean;
   suppliersRefreshKey?: number;
   initialAction?: InventoryInitialAction | null;
   onInitialActionHandled?: () => void;
@@ -62,6 +63,7 @@ function deriveClientStatus(stock: number, threshold: number): ProductStatus {
 
 export function InventorySection({
   workspaceId,
+  readOnlyDemo = false,
   suppliersRefreshKey = 0,
   initialAction,
   onInitialActionHandled,
@@ -225,6 +227,7 @@ export function InventorySection({
   }
 
   function openAddModal() {
+    if (readOnlyDemo) return;
     setModalError('');
     setFormName('');
     setFormSku('');
@@ -236,6 +239,7 @@ export function InventorySection({
   }
 
   function openEditModal(product: ProductItem) {
+    if (readOnlyDemo) return;
     setModalError('');
     setFormName(product.name);
     setFormSku(product.sku);
@@ -246,6 +250,7 @@ export function InventorySection({
   }
 
   function openAdjustModal(product: ProductItem) {
+    if (readOnlyDemo) return;
     setModalError('');
     setAdjustDelta('');
     setAdjustReason('');
@@ -405,7 +410,13 @@ export function InventorySection({
           </p>
         </div>
 
-        <button type="button" className="pill-cta inv-add-btn" onClick={openAddModal}>
+        <button
+          type="button"
+          className="pill-cta inv-add-btn"
+          onClick={openAddModal}
+          disabled={readOnlyDemo}
+          title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
+        >
           Add product
         </button>
       </div>
@@ -568,6 +579,8 @@ export function InventorySection({
                       type="button"
                       className="inv-action-btn inv-action-btn--primary"
                       onClick={() => openAdjustModal(product)}
+                      disabled={readOnlyDemo}
+                      title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
                     >
                       Adjust stock
                     </button>
@@ -575,6 +588,8 @@ export function InventorySection({
                       type="button"
                       className="inv-action-btn"
                       onClick={() => openEditModal(product)}
+                      disabled={readOnlyDemo}
+                      title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
                     >
                       Edit
                     </button>

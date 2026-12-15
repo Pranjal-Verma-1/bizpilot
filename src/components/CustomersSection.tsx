@@ -10,6 +10,7 @@ import {
 
 interface CustomersSectionProps {
   workspaceId: string;
+  readOnlyDemo?: boolean;
   initialCustomerId?: string | null;
   onCustomerOpened?: () => void;
   onOpenReceipt: (saleId: string) => void;
@@ -58,6 +59,7 @@ function newRequestId(): string {
 
 export function CustomersSection({
   workspaceId,
+  readOnlyDemo = false,
   initialCustomerId,
   onCustomerOpened,
   onOpenReceipt,
@@ -179,6 +181,7 @@ export function CustomersSection({
   }, [modalMode]);
 
   function openAddModal() {
+    if (readOnlyDemo) return;
     setEditingCustomer(null);
     setFormName('');
     setFormPhone('');
@@ -187,6 +190,7 @@ export function CustomersSection({
   }
 
   function openEditModal(customer: CustomerSummaryItem) {
+    if (readOnlyDemo) return;
     setEditingCustomer(customer);
     setFormName(customer.name);
     setFormPhone(customer.phone ?? '');
@@ -256,6 +260,7 @@ export function CustomersSection({
   }
 
   function handleStartPayment(receipt: CustomerReceiptSummary) {
+    if (readOnlyDemo) return;
     setPaymentTarget(receipt);
     setPaymentAmountInput(String(receipt.balanceDue));
     setPaymentError('');
@@ -349,7 +354,13 @@ export function CustomersSection({
           </p>
         </div>
 
-        <button type="button" className="pill-cta inv-add-btn" onClick={openAddModal}>
+        <button
+          type="button"
+          className="pill-cta inv-add-btn"
+          onClick={openAddModal}
+          disabled={readOnlyDemo}
+          title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
+        >
           Add customer
         </button>
       </div>
@@ -435,6 +446,8 @@ export function CustomersSection({
                       type="button"
                       className="inv-action-btn"
                       onClick={() => openEditModal(customer)}
+                      disabled={readOnlyDemo}
+                      title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
                     >
                       Edit
                     </button>
@@ -691,6 +704,8 @@ export function CustomersSection({
                             type="button"
                             className="inv-action-btn inv-action-btn--primary"
                             onClick={() => handleStartPayment(receipt)}
+                            disabled={readOnlyDemo}
+                            title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
                           >
                             Record payment
                           </button>

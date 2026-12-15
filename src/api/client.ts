@@ -1,3 +1,19 @@
+export const DEMO_WORKSPACE_ID = '00000000-0000-0000-0000-00000000de10';
+
+export function isDemoWorkspace(workspaceId: string): boolean {
+  return workspaceId === DEMO_WORKSPACE_ID;
+}
+
+function demoReadOnlyRejection(): Promise<never> {
+  return Promise.reject(
+    new ApiClientError(
+      403,
+      'DEMO_READ_ONLY',
+      'Demo mode is read-only. Create your own workspace to save changes.',
+    ),
+  );
+}
+
 export interface UserSummary {
   id: string;
   fullName: string;
@@ -610,6 +626,9 @@ export const api = {
   },
 
   getWorkspaceById(workspaceId: string): Promise<WorkspaceDetail> {
+    if (isDemoWorkspace(workspaceId)) {
+      return request<WorkspaceDetail>('/api/demo/workspace');
+    }
     return request<WorkspaceDetail>(`/api/workspaces/${encodeURIComponent(workspaceId)}`);
   },
 
@@ -622,12 +641,23 @@ export const api = {
       search.set('q', params.q.trim());
     }
     if (params.attentionOnly) {
-      search.set('attentionOnly', 'true');
+      if (isDemoWorkspace(workspaceId)) {
+        search.set('needsAttention', 'true');
+      } else {
+        search.set('attentionOnly', 'true');
+      }
     }
     if (params.supplierId?.trim()) {
-      search.set('supplierId', params.supplierId.trim());
+      if (isDemoWorkspace(workspaceId)) {
+        search.set('supplierFilter', params.supplierId.trim());
+      } else {
+        search.set('supplierId', params.supplierId.trim());
+      }
     }
     const qs = search.toString();
+    if (isDemoWorkspace(workspaceId)) {
+      return request<InventoryListResponse>(`/api/demo/products${qs ? `?${qs}` : ''}`);
+    }
     return request<InventoryListResponse>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/products${qs ? `?${qs}` : ''}`,
     );
@@ -644,6 +674,7 @@ export const api = {
       preferredSupplierId?: string | null;
     },
   ): Promise<ProductItem> {
+    if (isDemoWorkspace(workspaceId)) return demoReadOnlyRejection();
     return request<ProductItem>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/products`,
       {
@@ -664,6 +695,7 @@ export const api = {
       preferredSupplierId?: string | null;
     },
   ): Promise<ProductItem> {
+    if (isDemoWorkspace(workspaceId)) return demoReadOnlyRejection();
     return request<ProductItem>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/products/${encodeURIComponent(productId)}`,
       {
@@ -678,6 +710,7 @@ export const api = {
     productId: string,
     payload: { delta: number; reason: string },
   ): Promise<AdjustStockResponse> {
+    if (isDemoWorkspace(workspaceId)) return demoReadOnlyRejection();
     return request<AdjustStockResponse>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/products/${encodeURIComponent(productId)}/adjustments`,
       {
@@ -688,6 +721,11 @@ export const api = {
   },
 
   listMovements(workspaceId: string, productId: string): Promise<StockMovementItem[]> {
+    if (isDemoWorkspace(workspaceId)) {
+      return request<StockMovementItem[]>(
+        `/api/demo/products/${encodeURIComponent(productId)}/movements`,
+      );
+    }
     return request<StockMovementItem[]>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/products/${encodeURIComponent(productId)}/movements`,
     );
@@ -697,6 +735,7 @@ export const api = {
     workspaceId: string,
     payload: ConfirmSaleRequest,
   ): Promise<SaleReceiptResponse> {
+    if (isDemoWorkspace(workspaceId)) return demoReadOnlyRejection();
     return request<SaleReceiptResponse>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/sales`,
       {
@@ -707,12 +746,18 @@ export const api = {
   },
 
   listRecentSales(workspaceId: string): Promise<SaleSummaryResponse[]> {
+    if (isDemoWorkspace(workspaceId)) {
+      return request<SaleSummaryResponse[]>('/api/demo/sales');
+    }
     return request<SaleSummaryResponse[]>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/sales`,
     );
   },
 
   getSaleReceipt(workspaceId: string, saleId: string): Promise<SaleReceiptResponse> {
+    if (isDemoWorkspace(workspaceId)) {
+      return request<SaleReceiptResponse>(`/api/demo/sales/${encodeURIComponent(saleId)}`);
+    }
     return request<SaleReceiptResponse>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/sales/${encodeURIComponent(saleId)}`,
     );
@@ -723,6 +768,7 @@ export const api = {
     saleId: string,
     payload: { requestId: string; amount: number },
   ): Promise<SaleReceiptResponse> {
+    if (isDemoWorkspace(workspaceId)) return demoReadOnlyRejection();
     return request<SaleReceiptResponse>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/sales/${encodeURIComponent(saleId)}/payments`,
       {
@@ -738,6 +784,9 @@ export const api = {
       search.set('q', q.trim());
     }
     const qs = search.toString();
+    if (isDemoWorkspace(workspaceId)) {
+      return request<CustomerSummaryItem[]>(`/api/demo/customers${qs ? `?${qs}` : ''}`);
+    }
     return request<CustomerSummaryItem[]>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/customers${qs ? `?${qs}` : ''}`,
     );
@@ -747,6 +796,7 @@ export const api = {
     workspaceId: string,
     payload: { name: string; phone?: string | null },
   ): Promise<CustomerSummaryItem> {
+    if (isDemoWorkspace(workspaceId)) return demoReadOnlyRejection();
     return request<CustomerSummaryItem>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/customers`,
       {
@@ -761,6 +811,7 @@ export const api = {
     customerId: string,
     payload: { name: string; phone?: string | null },
   ): Promise<CustomerSummaryItem> {
+    if (isDemoWorkspace(workspaceId)) return demoReadOnlyRejection();
     return request<CustomerSummaryItem>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/customers/${encodeURIComponent(customerId)}`,
       {
@@ -771,6 +822,11 @@ export const api = {
   },
 
   getCustomerDetail(workspaceId: string, customerId: string): Promise<CustomerDetailResponse> {
+    if (isDemoWorkspace(workspaceId)) {
+      return request<CustomerDetailResponse>(
+        `/api/demo/customers/${encodeURIComponent(customerId)}`,
+      );
+    }
     return request<CustomerDetailResponse>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/customers/${encodeURIComponent(customerId)}`,
     );
@@ -782,6 +838,9 @@ export const api = {
       search.set('q', q.trim());
     }
     const qs = search.toString();
+    if (isDemoWorkspace(workspaceId)) {
+      return request<SupplierSummaryItem[]>(`/api/demo/suppliers${qs ? `?${qs}` : ''}`);
+    }
     return request<SupplierSummaryItem[]>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/suppliers${qs ? `?${qs}` : ''}`,
     );
@@ -796,6 +855,7 @@ export const api = {
       notes?: string | null;
     },
   ): Promise<SupplierSummaryItem> {
+    if (isDemoWorkspace(workspaceId)) return demoReadOnlyRejection();
     return request<SupplierSummaryItem>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/suppliers`,
       {
@@ -815,6 +875,7 @@ export const api = {
       notes?: string | null;
     },
   ): Promise<SupplierSummaryItem> {
+    if (isDemoWorkspace(workspaceId)) return demoReadOnlyRejection();
     return request<SupplierSummaryItem>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/suppliers/${encodeURIComponent(supplierId)}`,
       {
@@ -825,12 +886,20 @@ export const api = {
   },
 
   getSupplierDetail(workspaceId: string, supplierId: string): Promise<SupplierDetailResponse> {
+    if (isDemoWorkspace(workspaceId)) {
+      return request<SupplierDetailResponse>(
+        `/api/demo/suppliers/${encodeURIComponent(supplierId)}`,
+      );
+    }
     return request<SupplierDetailResponse>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/suppliers/${encodeURIComponent(supplierId)}`,
     );
   },
 
   getWorkspaceOverview(workspaceId: string): Promise<WorkspaceOverviewResponse> {
+    if (isDemoWorkspace(workspaceId)) {
+      return request<WorkspaceOverviewResponse>('/api/demo/overview');
+    }
     return request<WorkspaceOverviewResponse>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/overview`,
     );
@@ -840,6 +909,17 @@ export const api = {
     workspaceId: string,
     payload: AskAssistantRequest,
   ): Promise<AskAssistantResponse> {
+    if (isDemoWorkspace(workspaceId)) {
+      const search = new URLSearchParams();
+      if (payload.operation) {
+        search.set('operation', payload.operation);
+      }
+      if (payload.language) {
+        search.set('language', payload.language);
+      }
+      const qs = search.toString();
+      return request<AskAssistantResponse>(`/api/demo/assistant${qs ? `?${qs}` : ''}`);
+    }
     return request<AskAssistantResponse>(
       `/api/workspaces/${encodeURIComponent(workspaceId)}/assistant/ask`,
       {

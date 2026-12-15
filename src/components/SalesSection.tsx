@@ -14,6 +14,7 @@ import {
 interface SalesSectionProps {
   workspaceId: string;
   businessName: string;
+  readOnlyDemo?: boolean;
   initialReceiptId?: string | null;
   onReceiptOpened?: () => void;
   onNavigateToCustomers?: (customerId?: string | null) => void;
@@ -86,6 +87,7 @@ function newRequestId(): string {
 export function SalesSection({
   workspaceId,
   businessName,
+  readOnlyDemo = false,
   initialReceiptId,
   onReceiptOpened,
   onNavigateToCustomers,
@@ -222,6 +224,7 @@ export function SalesSection({
   }
 
   function handleOpenNewSale() {
+    if (readOnlyDemo) return;
     setActiveReceipt(null);
     setShowBuilder(true);
     setCheckoutMode('paid');
@@ -447,7 +450,13 @@ export function SalesSection({
           </p>
         </div>
 
-        <button type="button" className="pill-cta inv-add-btn" onClick={handleOpenNewSale}>
+        <button
+          type="button"
+          className="pill-cta inv-add-btn"
+          onClick={handleOpenNewSale}
+          disabled={readOnlyDemo}
+          title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
+        >
           New sale
         </button>
       </div>
@@ -902,7 +911,13 @@ export function SalesSection({
                   Collect in Customers
                 </button>
               )}
-            <button type="button" className="pill-cta" onClick={handleOpenNewSale}>
+            <button
+              type="button"
+              className="pill-cta"
+              onClick={handleOpenNewSale}
+              disabled={readOnlyDemo}
+              title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
+            >
               New sale
             </button>
           </div>

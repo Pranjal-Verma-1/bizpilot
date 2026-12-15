@@ -10,6 +10,9 @@ import { WorkspaceApp, type WorkspaceRoute } from './components/WorkspaceApp';
 
 function parseWorkspaceRoute(pathname: string, notice?: string): WorkspaceRoute | null {
   const normalized = pathname.replace(/\/+$/, '') || '/';
+  if (normalized === '/demo') {
+    return { kind: 'demo' };
+  }
   if (normalized === '/workspace') {
     return { kind: 'entry' };
   }
@@ -125,6 +128,11 @@ export function App() {
     navigate('/workspace');
   }
 
+  function handleOpenDemo(event: MouseEvent<HTMLAnchorElement>) {
+    event.preventDefault();
+    navigate('/demo');
+  }
+
   return (
     <div id="top" className="page-shell">
       <a href="#main-content" className="skip-link">
@@ -139,7 +147,7 @@ export function App() {
 
           <div className="nav-actions">
             <a href="#demo" className="nav-anchor" onClick={scrollToPreview}>
-              Demo
+              Preview
             </a>
             <a
               href="/workspace"
@@ -148,8 +156,8 @@ export function App() {
             >
               Open workspace
             </a>
-            <a href="#demo" className="pill-cta pill-cta--nav" onClick={scrollToPreview}>
-              Try a sale
+            <a href="/demo" className="pill-cta pill-cta--nav" onClick={handleOpenDemo}>
+              Try live demo
             </a>
           </div>
         </nav>
@@ -190,8 +198,8 @@ export function App() {
               <div className="hero-cta-wrap">
                 <div className="hero-cta-dock">
                   <span className="hero-cta-context">{DEMO_CONFIG.shopName}</span>
-                  <a href="#demo" className="pill-cta pill-cta--hero" onClick={scrollToPreview}>
-                    <span>Try a sale</span>
+                  <a href="/demo" className="pill-cta pill-cta--hero" onClick={handleOpenDemo}>
+                    <span>Try live demo</span>
                     <svg
                       className="cta-arrow"
                       width="16"
@@ -201,7 +209,7 @@ export function App() {
                       aria-hidden="true"
                     >
                       <path
-                        d="M8 3.5v9m0 0 3.5-3.5M8 12.5 4.5 9"
+                        d="M3.5 8h9m0 0-3.5-3.5M12.5 8 9 11.5"
                         stroke="currentColor"
                         strokeWidth="1.6"
                         strokeLinecap="round"
@@ -210,6 +218,9 @@ export function App() {
                     </svg>
                   </a>
                 </div>
+                <a href="#demo" className="hero-preview-link" onClick={scrollToPreview}>
+                  Try a sale preview below ↓
+                </a>
               </div>
             </div>
           </div>
@@ -218,7 +229,7 @@ export function App() {
         <section id="demo" className="violet-band" aria-labelledby="demo-heading">
           <div className="violet-transition" aria-hidden="true" />
           <div className="container preview-container">
-            <ShopDemoPanel />
+            <ShopDemoPanel onOpenFullDemo={handleOpenDemo} />
           </div>
         </section>
 
@@ -236,12 +247,15 @@ export function App() {
           </a>
 
           <nav className="footer-nav" aria-label="Footer">
+            <a href="/demo" className="footer-link" onClick={handleOpenDemo}>
+              Try live demo
+            </a>
             <a
               href="#demo"
               className="footer-link"
               onClick={(e) => scrollToSection(e, 'demo', 'demo-heading')}
             >
-              Demo
+              Preview
             </a>
             <a
               href="#shop-questions"

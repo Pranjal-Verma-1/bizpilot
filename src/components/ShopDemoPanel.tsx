@@ -1,7 +1,12 @@
+import type { MouseEvent } from 'react';
 import { useState } from 'react';
 import { DEMO_CONFIG, deriveSaleMetrics, formatRupees } from '../data/demoSale';
 
-export function ShopDemoPanel() {
+interface ShopDemoPanelProps {
+  onOpenFullDemo?: (event: MouseEvent<HTMLAnchorElement>) => void;
+}
+
+export function ShopDemoPanel({ onOpenFullDemo }: ShopDemoPanelProps) {
   const [saleRecorded, setSaleRecorded] = useState(false);
   const [hasInteracted, setHasInteracted] = useState(false);
 
@@ -135,13 +140,20 @@ export function ShopDemoPanel() {
             )}
           </div>
 
-          <button
-            type="button"
-            className={`demo-btn ${saleRecorded ? 'demo-btn--reset' : 'demo-btn--primary'}`}
-            onClick={handleToggleSale}
-          >
-            {saleRecorded ? 'Reset demo' : 'Record demo sale'}
-          </button>
+          <div className="record-footer-actions">
+            <button
+              type="button"
+              className={`demo-btn ${saleRecorded ? 'demo-btn--reset' : 'demo-btn--primary'}`}
+              onClick={handleToggleSale}
+            >
+              {saleRecorded ? 'Reset demo' : 'Record demo sale'}
+            </button>
+            {onOpenFullDemo && (
+              <a href="/demo" className="demo-btn demo-btn--reset" onClick={onOpenFullDemo}>
+                Explore full Patel Stores demo →
+              </a>
+            )}
+          </div>
         </div>
 
         <p className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">

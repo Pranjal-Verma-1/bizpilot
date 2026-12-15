@@ -10,6 +10,7 @@ import { useRetryCooldown } from '../api/useRetryCooldown';
 
 interface AskBizPilotCardProps {
   workspaceId: string;
+  demoMode?: boolean;
   onOpenInventory: (options?: {
     openAdd?: boolean;
     focusProductId?: string;
@@ -74,8 +75,87 @@ function formatDateYmd(ymd: string): string {
   });
 }
 
+function matchDemoPreset(
+  rawInput: string,
+): { operation: Exclude<AssistantOperation, 'UNSUPPORTED'>; language: AssistantLanguage } | null {
+  const normalized = rawInput
+    .trim()
+    .toLowerCase()
+    .replace(/[?.!,]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!normalized) return null;
+
+  const exactPresets: Array<{
+    phrases: string[];
+    operation: Exclude<AssistantOperation, 'UNSUPPORTED'>;
+    language: AssistantLanguage;
+  }> = [
+    {
+      phrases: [
+        'aaj kitni bikri hui aur kitna paisa mila',
+        'aaj kitni bikri hui',
+        'how much did we sell today and how much payment did we receive',
+        'how much did we sell today',
+        'today sales and collections',
+      ],
+      operation: 'TODAY_SALES_AND_COLLECTIONS',
+      language: normalized.includes('aaj') || normalized.includes('bikri') ? 'HINGLISH' : 'ENGLISH',
+    },
+    {
+      phrases: [
+        'kaunse products reorder ke liye review karun',
+        'which products should i review for reorder',
+        'what should i reorder',
+        'low stock products',
+      ],
+      operation: 'REORDER_STOCK_REVIEW',
+      language: normalized.includes('kaunse') || normalized.includes('karun') ? 'HINGLISH' : 'ENGLISH',
+    },
+    {
+      phrases: [
+        'kin customers ka paisa overdue hai',
+        'kiski payment late hai',
+        'which customers have overdue payments',
+        'which payments are overdue',
+      ],
+      operation: 'OVERDUE_CUSTOMERS',
+      language:
+        normalized.includes('kin') || normalized.includes('kiski') || normalized.includes('hai')
+          ? 'HINGLISH'
+          : 'ENGLISH',
+    },
+    {
+      phrases: [
+        'who still owes me money',
+        'who has an outstanding balance',
+        'kiska paisa baaki hai',
+      ],
+      operation: 'OUTSTANDING_CUSTOMERS',
+      language: normalized.includes('kiska') || normalized.includes('baaki') ? 'HINGLISH' : 'ENGLISH',
+    },
+    {
+      phrases: [
+        'which products sold the most',
+        'what sold the most this week',
+        'pichhle 7 din mein kaunsa product sabse zyada bika',
+      ],
+      operation: 'TOP_SELLING_PRODUCTS',
+      language: normalized.includes('pichhle') || normalized.includes('bika') ? 'HINGLISH' : 'ENGLISH',
+    },
+  ];
+
+  for (const preset of exactPresets) {
+    if (preset.phrases.includes(normalized)) {
+      return { operation: preset.operation, language: preset.language };
+    }
+  }
+  return null;
+}
+
 export function AskBizPilotCard({
   workspaceId,
+  demoMode = false,
   onOpenInventory,
   onOpenSales,
   onOpenCustomers,
@@ -89,6 +169,7 @@ export function AskBizPilotCard({
   const [providerError, setProviderError] = useState('');
   const [requestError, setRequestError] = useState('');
   const [lastPromptLabel, setLastPromptLabel] = useState('');
+  const [usedSimulatedExample, setUsedSimulatedExample] = useState(false);
   const { cooldownSeconds, startCooldown } = useRetryCooldown();
 
   const inputId = useId();
@@ -98,6 +179,7 @@ export function AskBizPilotCard({
     if (isLoading || cooldownSeconds > 0) return;
     setQuestionInput(preset.label);
     setLastPromptLabel(preset.label);
+    setUsedSimulatedExample(false);
     setProviderError('');
     setRequestError('');
     setIsLoading(true);
@@ -129,6 +211,34 @@ export function AskBizPilotCard({
     setLastPromptLabel(trimmed);
     setProviderError('');
     setRequestError('');
+
+    if (demoMode) {
+      const matched = matchDemoPreset(trimmed);
+      if (!matched) {
+        setAnswer(null);
+        setUsedSimulatedExample(false);
+        setRequestError(
+          'Live Gemini free-text AI is only enabled in authenticated workspaces. In Demo mode, click any quick question or predefined example below.',
+        );
+        return;
+      }
+      setIsLoading(true);
+      setUsedSimulatedExample(true);
+      try {
+        const res = await api.askAssistant(workspaceId, {
+          operation: matched.operation,
+          language: matched.language,
+        });
+        setAnswer(res);
+      } catch (err) {
+        handleError(err);
+      } finally {
+        setIsLoading(false);
+      }
+      return;
+    }
+
+    setUsedSimulatedExample(false);
     setIsLoading(true);
 
     try {
@@ -173,10 +283,14 @@ export function AskBizPilotCard({
             Ask BizPilot
           </h2>
           <p className="inventory-sub">
-            Ask in English or Hinglish about today’s sales, reorder review, or overdue customers.
+            {demoMode
+              ? 'Try the five deterministic quick questions on Patel Stores sample data. Live Gemini free-text AI is unlocked in authenticated workspaces.'
+              : 'Ask in English or Hinglish about today’s sales, reorder review, or overdue customers.'}
           </p>
         </div>
-        <span className="overview-scope-badge">Read-only</span>
+        <span className="overview-scope-badge">
+          {demoMode ? 'Simulated demo' : 'Read-only'}
+        </span>
       </div>
 
       <form className="ask-form" onSubmit={handleSubmitQuestion}>
@@ -203,10 +317,9 @@ export function AskBizPilotCard({
       </form>
 
       <p id={privacyNoteId} className="ask-privacy-note">
-        Free-text questions are sent to Google Gemini only to select a report. Under Gemini API
-        free-tier terms, inputs may be reviewed or used to improve Google products—do not enter
-        passwords, confidential data, or customer personal details. Quick questions run locally on
-        BizPilot without Gemini.
+        {demoMode
+          ? 'Simulated Demo routing: sample questions match predefined local reports for Patel Stores and never send requests to Google Gemini. Create your own workspace for live Gemini AI.'
+          : 'Free-text questions are sent to Google Gemini only to select a report. Under Gemini API free-tier terms, inputs may be reviewed or used to improve Google products—do not enter passwords, confidential data, or customer personal details. Quick questions run locally on BizPilot without Gemini.'}
       </p>
 
       <div className="ask-quick-block">
@@ -253,6 +366,11 @@ export function AskBizPilotCard({
         <article className="ask-answer-card" aria-live="polite">
           <div className="ask-answer-top">
             <div>
+              {usedSimulatedExample && (
+                <p className="ask-simulated-badge">
+                  Simulated demo example (predefined routing — zero Gemini calls)
+                </p>
+              )}
               {lastPromptLabel && <p className="ask-prompt-echo">“{lastPromptLabel}”</p>}
               <h3 className="ask-answer-headline">{answer.headline}</h3>
               <p className="ask-answer-explanation">{answer.explanation}</p>

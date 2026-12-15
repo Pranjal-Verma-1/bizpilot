@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { api, ApiClientError, type AuthSessionResponse, type WorkspaceDetail } from '../api/client';
+import {
+  api,
+  ApiClientError,
+  DEMO_WORKSPACE_ID,
+  type AuthSessionResponse,
+  type WorkspaceDetail,
+} from '../api/client';
 import { useRetryCooldown } from '../api/useRetryCooldown';
 import { BizPilotLogo } from './BizPilotLogo';
 import { AskBizPilotCard } from './AskBizPilotCard';
@@ -22,6 +28,7 @@ function readTabFromSearch(): WorkspaceTab {
 }
 
 export type WorkspaceRoute =
+  | { kind: 'demo' }
   | { kind: 'entry' }
   | { kind: 'login'; notice?: string }
   | { kind: 'register' }
@@ -42,8 +49,12 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
   const [errorMessage, setErrorMessage] = useState<string>('');
   const [accessDeniedMessage, setAccessDeniedMessage] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(
-    route.kind === 'entry' || route.kind === 'setup' || route.kind === 'workspace',
+    route.kind === 'demo' ||
+      route.kind === 'entry' ||
+      route.kind === 'setup' ||
+      route.kind === 'workspace',
   );
+  const isDemoMode = route.kind === 'demo';
 
   // Form states
   const [fullName, setFullName] = useState('');
@@ -147,6 +158,16 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
 
       setIsLoading(true);
       try {
+        if (route.kind === 'demo') {
+          const detail = await api.getWorkspaceById(DEMO_WORKSPACE_ID);
+          if (cancelled) return;
+          setSession(null);
+          setWorkspace(detail);
+          setItemsTracked(detail.itemsTracked);
+          setIsLoading(false);
+          return;
+        }
+
         if (route.kind === 'entry') {
           const current = await api.getSession();
           if (cancelled) return;
@@ -362,13 +383,14 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
   }
 
   const handleSessionExpired = useCallback(() => {
+    if (route.kind === 'demo') return;
     setSession(null);
     setWorkspace(null);
     onNavigate('/login', {
       replace: true,
       notice: 'Your session has expired. Please sign in again.',
     });
-  }, [onNavigate]);
+  }, [onNavigate, route.kind]);
 
   const nameId = useId();
   const emailId = useId();
@@ -406,15 +428,41 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
               Back to landing
             </a>
 
-            {session && (route.kind === 'workspace' || route.kind === 'setup') && (
-              <button
-                type="button"
-                className="pill-cta pill-cta--outline"
-                onClick={handleLogout}
-                disabled={isSubmitting}
-              >
-                Sign out
-              </button>
+            {isDemoMode ? (
+              <>
+                <a
+                  href="/login"
+                  className="nav-anchor nav-anchor--always"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/login');
+                  }}
+                >
+                  Sign in
+                </a>
+                <a
+                  href="/register"
+                  className="pill-cta pill-cta--nav"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/register');
+                  }}
+                >
+                  Create your own workspace
+                </a>
+              </>
+            ) : (
+              session &&
+              (route.kind === 'workspace' || route.kind === 'setup') && (
+                <button
+                  type="button"
+                  className="pill-cta pill-cta--outline"
+                  onClick={handleLogout}
+                  disabled={isSubmitting}
+                >
+                  Sign out
+                </button>
+              )
             )}
           </div>
         </nav>
@@ -694,6 +742,39 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
             </section>
           ) : (
             <section className="workspace-dashboard" aria-labelledby="workspace-heading">
+              {isDemoMode && (
+                <div className="demo-mode-banner" role="region" aria-label="Demo mode notice">
+                  <div className="demo-mode-copy">
+                    <div className="demo-mode-badge-row">
+                      <span className="inv-status-pill inv-status--low">Demo mode · Read-only</span>
+                      <span className="demo-mode-headline">Exploring Patel Stores sample workspace</span>
+                    </div>
+                    <p className="demo-mode-desc">
+                      Browse live inventory, credit sales receipts, customer balances, suppliers, and
+                      deterministic Ask BizPilot reports. Editing records, adding stock, recording
+                      sales, and live Gemini free-text AI are disabled in Demo mode—create your own
+                      free workspace to unlock full business management.
+                    </p>
+                  </div>
+                  <div className="demo-mode-actions">
+                    <button
+                      type="button"
+                      className="pill-cta"
+                      onClick={() => onNavigate('/register')}
+                    >
+                      Create your own workspace
+                    </button>
+                    <button
+                      type="button"
+                      className="pill-cta pill-cta--outline"
+                      onClick={() => onNavigate('/')}
+                    >
+                      Back to landing page
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="workspace-banner">
                 <div>
                   <p className="workspace-owner-line">
@@ -788,6 +869,7 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                       />
                       <AskBizPilotCard
                         workspaceId={workspace.id}
+                        demoMode={isDemoMode}
                         onOpenInventory={handleOpenInventory}
                         onOpenSales={() => selectTab('sales')}
                         onOpenCustomers={handleOpenCustomerInLedger}
@@ -800,6 +882,7 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                     <div id="panel-inventory" role="tabpanel" aria-labelledby="tab-inventory">
                       <InventorySection
                         workspaceId={workspace.id}
+                        readOnlyDemo={isDemoMode}
                         suppliersRefreshKey={suppliersRefreshKey}
                         initialAction={inventoryInitialAction}
                         onInitialActionHandled={() => setInventoryInitialAction(null)}
@@ -814,6 +897,7 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                       <SalesSection
                         workspaceId={workspace.id}
                         businessName={workspace.businessName}
+                        readOnlyDemo={isDemoMode}
                         initialReceiptId={requestedReceiptId}
                         onReceiptOpened={() => setRequestedReceiptId(null)}
                         onNavigateToCustomers={handleOpenCustomerInLedger}
@@ -831,6 +915,7 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                     <div id="panel-customers" role="tabpanel" aria-labelledby="tab-customers">
                       <CustomersSection
                         workspaceId={workspace.id}
+                        readOnlyDemo={isDemoMode}
                         initialCustomerId={requestedCustomerId}
                         onCustomerOpened={() => setRequestedCustomerId(null)}
                         onOpenReceipt={handleOpenReceiptInSales}
@@ -842,6 +927,7 @@ export function WorkspaceApp({ route, onNavigate }: WorkspaceAppProps) {
                     <div id="panel-suppliers" role="tabpanel" aria-labelledby="tab-suppliers">
                       <SuppliersSection
                         workspaceId={workspace.id}
+                        readOnlyDemo={isDemoMode}
                         initialSupplierId={requestedSupplierId}
                         onSupplierOpened={() => setRequestedSupplierId(null)}
                         onOpenInventoryProduct={(productId, sku) =>

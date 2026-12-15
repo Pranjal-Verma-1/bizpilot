@@ -9,6 +9,7 @@ import {
 
 interface SuppliersSectionProps {
   workspaceId: string;
+  readOnlyDemo?: boolean;
   initialSupplierId?: string | null;
   onSupplierOpened?: () => void;
   onOpenInventoryProduct: (productId: string, sku: string) => void;
@@ -48,6 +49,7 @@ function statusBadgeClass(status: ProductStatus): string {
 
 export function SuppliersSection({
   workspaceId,
+  readOnlyDemo = false,
   initialSupplierId,
   onSupplierOpened,
   onOpenInventoryProduct,
@@ -148,6 +150,7 @@ export function SuppliersSection({
   }, [modalOpen]);
 
   const openCreateModal = () => {
+    if (readOnlyDemo) return;
     setEditingSupplier(null);
     setNameInput('');
     setContactInput('');
@@ -158,6 +161,7 @@ export function SuppliersSection({
   };
 
   const openEditModal = (supplier: SupplierSummaryItem | SupplierDetailResponse) => {
+    if (readOnlyDemo) return;
     setEditingSupplier({
       id: supplier.id,
       name: supplier.name,
@@ -234,7 +238,13 @@ export function SuppliersSection({
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         </div>
-        <button type="button" className="btn-primary" onClick={openCreateModal}>
+        <button
+          type="button"
+          className="btn-primary"
+          onClick={openCreateModal}
+          disabled={readOnlyDemo}
+          title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
+        >
           Add supplier
         </button>
       </div>
@@ -325,6 +335,8 @@ export function SuppliersSection({
                   type="button"
                   className="inv-action-btn"
                   onClick={() => openEditModal(detail)}
+                  disabled={readOnlyDemo}
+                  title={readOnlyDemo ? 'Demo mode is read-only' : undefined}
                 >
                   Edit supplier
                 </button>
